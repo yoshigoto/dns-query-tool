@@ -1,0 +1,15 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "DNSクエリーツールをデバッグ",
+            "type": "node",
+            "request": "launch",
+            "program": "${workspaceFolder}/dns-query-tool.js",
+            "cwd": "${workspaceFolder}",
+            "skipFiles": [
+                "<node_internals>/**"
+            ]
+        }
+    ]
+}
