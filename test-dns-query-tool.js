@@ -2139,3 +2139,13 @@ test('DNSサーバー名の解決は全体の時間上限で打ち切る', async
     );
     assert.ok(Date.now() - startedAt < 1000);
 });
+
+test('PORT 環境変数の値を検証し、未指定なら既定のポート番号を使う', async () => {
+    const { parsePort } = require('./dns-query-tool.js');
+    assert.equal(parsePort(undefined, 3000), 3000);
+    assert.equal(parsePort('', 3000), 3000);
+    assert.equal(parsePort('8080', 3000), 8080);
+    for (const value of ['0', '65536', 'abc', '80.5', ' 80', '-1']) {
+        assert.throws(() => parsePort(value, 3000), /Invalid PORT/);
+    }
+});

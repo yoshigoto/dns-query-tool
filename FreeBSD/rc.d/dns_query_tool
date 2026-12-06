@@ -3,6 +3,18 @@
 # PROVIDE: dns_query_tool
 # REQUIRE: NETWORKING
 # KEYWORD: shutdown
+#
+# Add the following lines to /etc/rc.conf to enable dns_query_tool:
+#
+# dns_query_tool_enable="YES"
+# dns_query_tool_env="PORT=3000"
+#
+# dns_query_tool_env:     Environment variables (PORT, APPLICATION_PATH)
+# dns_query_tool_chdir:   Application directory (default: /usr/local/www/dns-query-tool)
+# dns_query_tool_node:    Path to node (default: /usr/local/bin/node)
+# dns_query_tool_script:  Script to run (default: dns-query-tool.js)
+# dns_query_tool_log:     Log file (default: /var/log/dns_query_tool.log)
+# dns_query_tool_pidfile: PID file (default: /var/run/dns_query_tool.pid)
 
 . /etc/rc.subr
 
