@@ -103,7 +103,7 @@ http://127.0.0.1:3000/
 
 `http://127.0.0.1:3000/dns-query-tool/` でもアクセスできます。このパスは公開サイトと同じ既定値で、nginxなどのリバースプロキシ配下で利用できます。
 
-サーバーは `127.0.0.1:3000` で待ち受けます。nginxからは `proxy_pass http://127.0.0.1:3000;` で転送してください。外部ホストからNode.jsへ直接接続することはできません。アプリケーションパスは `APPLICATION_PATH` 環境変数で変更できます。
+サーバーは `127.0.0.1:3000` で待ち受けます。ポート番号は環境変数 `PORT` で変更できます (例: `PORT=3010 node dns-query-tool.js`)。nginxからは `proxy_pass http://127.0.0.1:3000;` で転送してください。外部ホストからNode.jsへ直接接続することはできません。アプリケーションパスは `APPLICATION_PATH` 環境変数で変更できます。
 
 別のパスに変更する場合:
 
@@ -111,6 +111,33 @@ http://127.0.0.1:3000/
 APPLICATION_PATH=/custom-path \
 node dns-query-tool.js
 ```
+
+### FreeBSD (rc.d)
+
+FreeBSD 向けの rc.d スクリプトを `FreeBSD/rc.d/dns_query_tool` に用意しています。アプリケーションを `/usr/local/www/dns-query-tool` に配置し、スクリプトを `/usr/local/etc/rc.d/` にコピーして有効にします。
+
+```sh
+cp FreeBSD/rc.d/dns_query_tool /usr/local/etc/rc.d/
+chmod 555 /usr/local/etc/rc.d/dns_query_tool
+sysrc dns_query_tool_enable=YES
+service dns_query_tool start
+```
+
+ポート番号などの環境変数は、`/etc/rc.conf` の `dns_query_tool_env` に空白区切りで指定します。rc.subr が、指定した環境変数を設定してから起動します。
+
+```sh
+sysrc dns_query_tool_env="PORT=3000"
+service dns_query_tool restart
+```
+
+| rc.conf の変数 | 既定値 | 内容 |
+| --- | --- | --- |
+| `dns_query_tool_env` | (なし) | 起動時に設定する環境変数 (`PORT`, `APPLICATION_PATH`) |
+| `dns_query_tool_chdir` | `/usr/local/www/dns-query-tool` | アプリケーションのディレクトリ |
+| `dns_query_tool_node` | `/usr/local/bin/node` | Node.js の実行ファイル |
+| `dns_query_tool_script` | `dns-query-tool.js` | 起動するスクリプト |
+| `dns_query_tool_log` | `/var/log/dns_query_tool.log` | ログファイル |
+| `dns_query_tool_pidfile` | `/var/run/dns_query_tool.pid` | PID ファイル |
 
 ## クエリーオプション
 

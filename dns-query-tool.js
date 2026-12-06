@@ -2743,8 +2743,20 @@ const handleRequest = async (req, res) => {
 };
 
 const HOST = '127.0.0.1';
-const PORT = 3000;
+const DEFAULT_PORT = 3000;
+
+// 環境変数 PORT で待ち受けるポート番号を変更できる。不正な値は既定値に戻さず起動を止める。
+function parsePort(value, defaultPort) {
+    if (value === undefined || value === '') return defaultPort;
+    const port = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error(`Invalid PORT: ${value}`);
+    }
+    return port;
+}
+
 if (require.main === module) {
+    const PORT = parsePort(process.env.PORT, DEFAULT_PORT);
     server.listen(PORT, HOST, () => {
         console.log(`Webサーバーが起動しました: http://${HOST}:${PORT}`);
     });
@@ -2755,6 +2767,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+    parsePort,
     analyzeDnsPacketError,
     buildDnsFlags,
     createResolutionBudget,
