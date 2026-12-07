@@ -269,18 +269,51 @@ const getSoaWarningHtml = (response) => {
     }
 
     const rcode = getResponseRcode(response);
-    if (!['NOERROR', 'NXDOMAIN'].includes(rcode) || (response.answers || []).length > 0) {
+    const answers = response.answers || [];
+    if (!['NOERROR', 'NXDOMAIN'].includes(rcode) || (rcode === 'NOERROR' && answers.length > 0)) {
         return warnings;
     }
+    const authoritySoas = (response.authorities || []).filter(record => record.type === 'SOA');
+    if (authoritySoas.length === 0) return warnings;
 
-    const qname = normalizeDnsName(question.name);
-    for (const soa of (response.authorities || []).filter(record => record.type === 'SOA')) {
+    let targetName = normalizeDnsName(question.name);
+    let followedCname = false;
+    if (rcode === 'NXDOMAIN') {
+        const visited = new Set();
+        while (true) {
+            if (visited.has(targetName)) {
+                return warnings + '<p>CNAME が循環しているため、否定応答の SOA 名を比較できません。</p>';
+            }
+            visited.add(targetName);
+            const targets = new Set(answers
+                .filter(record => record.type === 'CNAME' && normalizeDnsName(record.name) === targetName)
+                .map(record => normalizeDnsName(record.data)));
+            if (targets.size > 1) {
+                return warnings + '<p>CNAME の転送先が複数あるため、否定応答の SOA 名を比較できません。</p>';
+            }
+            if (targets.size === 0) break;
+            targetName = targets.values().next().value;
+            followedCname = true;
+        }
+        if (answers.some(record => {
+            if (record.type !== 'DNAME') return false;
+            const owner = normalizeDnsName(record.name);
+            return targetName !== owner && (owner === '' || targetName.endsWith(`.${owner}`));
+        })) {
+            return warnings + '<p>DNAME の転送先を特定できないため、否定応答の SOA 名を比較できません。</p>';
+        }
+    }
+
+    for (const soa of authoritySoas) {
         const zone = normalizeDnsName(soa.name);
         const displayedName = escapeHtml(soa.name);
-        if (zone && qname !== zone && !qname.endsWith(`.${zone}`)) {
-            warnings += `<p>AUTHORITY SECTION の SOA の名前 <code>${displayedName}</code> は問い合わせ名の祖先ではありません。否定応答の SOA として不審です。</p>`;
+        if (zone && targetName !== zone && !targetName.endsWith(`.${zone}`)) {
+            const nameDescription = followedCname ? 'CNAME を辿った最終名' : '問い合わせ名';
+            warnings += `<p>AUTHORITY SECTION の SOA の名前 <code>${displayedName}</code> は${nameDescription}の祖先ではありません。否定応答の SOA として不審です。</p>`;
+        } else if (rcode === 'NXDOMAIN' && !followedCname && targetName === zone) {
+            warnings += `<p>NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前 <code>${displayedName}</code> は問い合わせ名と同じです。SOA はその名前が存在することを示しています。</p>`;
         } else if (rcode === 'NOERROR' && question.type === 'SOA') {
-            if (qname === zone) {
+            if (targetName === zone) {
                 warnings += `<p>SOA 問い合わせに対して、同じ名前 <code>${displayedName}</code> の SOA が ANSWER ではなく AUTHORITY SECTION にあります。</p>`;
             } else {
                 warnings += `<p>SOA 問い合わせに回答がなく、AUTHORITY SECTION に祖先 <code>${displayedName}</code> の SOA があります。問い合わせ名がゾーン頂点でない場合は正常ですが、意図したゾーンの SOA か確認してください。</p>`;
