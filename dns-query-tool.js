@@ -326,7 +326,7 @@ const getSoaWarningHtml = (response) => {
             if (targetName === zone) {
                 warnings.authority += `<p>SOA 問い合わせに対して、${nameDescription}と同じ名前 <code>${displayedName}</code> の SOA が ANSWER ではなく AUTHORITY SECTION にあります。</p>`;
             } else {
-                warnings.authority += `<p>SOA 問い合わせに SOA の回答がなく、AUTHORITY SECTION に祖先 <code>${displayedName}</code> の SOA があります。${nameDescription}がゾーン頂点でない場合は正常ですが、意図したゾーンの SOA か確認してください。</p>`;
+                warnings.authority += `<p>SOA 問い合わせに SOA の回答がなく、AUTHORITY SECTION に祖先 <code>${displayedName}</code> の SOA があります。この SOA は${nameDescription} <code>${escapeHtml(targetName)}</code> ではなく、その祖先のゾーンを示しています。<code>${escapeHtml(targetName)}</code> がそのゾーンの頂点である場合は、期待する SOA が返っていないため、権威サーバーを確認してください。</p>`;
             }
         } else if (zone === '' && targetName !== '') {
             warnings.authority += `<p>否定応答の SOA は否定対象名を管轄するゾーンを示します。ルート以外の${nameDescription}に対してルート <code>.</code> の SOA が返されたため、ルートがその名前を管轄しているか確認してください。</p>`;

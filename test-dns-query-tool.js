@@ -1467,7 +1467,8 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
     assert.match(sectionHtml(rootSoa, 'authority'), /AUTHORITY SECTION に祖先 <code>\.<\/code> の SOA/);
     assert.doesNotMatch(sectionHtml(rootSoa, 'answer'), /AUTHORITY SECTION に祖先/);
     assert.doesNotMatch(rootSoa, /WARNING SECTION/);
-    assert.match(rootSoa, /ゾーン頂点でない場合は正常/);
+    assert.match(sectionHtml(rootSoa, 'authority'), /この SOA は問い合わせ名 <code>agatsuma-lions\.jp<\/code> ではなく、その祖先のゾーンを示しています/);
+    assert.match(sectionHtml(rootSoa, 'authority'), /独立したゾーンの頂点として設定している場合は、期待する SOA が返っていないため、委任設定と権威サーバーを確認/);
     assert.match(rootSoa, /ネガティブキャッシュ有効期間/);
 
     for (const [name, type, fields] of [
@@ -1518,6 +1519,8 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
         /否定応答の SOA として不審です|NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前/);
     assert.match(response('example.com', 'SOA', { answers: aliases, authorities: [soa('missing.other.net')] }),
         /CNAME を辿った最終名と同じ名前 <code>missing\.other\.net<\/code> の SOA が ANSWER ではなく AUTHORITY/);
+    assert.match(sectionHtml(response('example.com', 'SOA', { answers: aliases, authorities: [soa('other.net')] }), 'authority'),
+        /この SOA はCNAME を辿った最終名 <code>missing\.other\.net<\/code> ではなく、その祖先のゾーンを示しています/);
     assert.match(response('example.com', 'A', {
         answers: [...aliases, { name: 'unrelated.org', type: 'A', ttl: 60, data: '192.0.2.1' }],
         authorities: [soa('bad.org')]
