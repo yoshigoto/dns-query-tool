@@ -40,6 +40,13 @@ const renderWireResponse = (fields) => {
         false, false, false, false, false, '', false, false, '1232', false, '', false, 255, 'A', raw);
 };
 
+const sectionHtml = (html, section) => {
+    const start = html.indexOf(`class="dns-section-title dns-section-${section}"`);
+    assert.notEqual(start, -1, `${section} section not found`);
+    const end = html.indexOf('<h4 ', start);
+    return html.slice(start, end === -1 ? html.length : end);
+};
+
 test('既知のDNSワイヤデータを解析・表示し、問い合わせのワイヤ形式を検証する', () => {
     const responseWire = Buffer.from(
         '1a2b81800001000100000000076578616d706c6503636f6d0000010001c00c000100010000003c0004c0000201',
@@ -166,7 +173,7 @@ test('RFC 6891 の Extended RCODE は上位8ビットであり破損状態を意
             additionals: [{ type: 'OPT', name: '.', extendedRcode, udpPayloadSize: 1232, options: [] }]
         });
         assert.ok(html.includes(`<dt>応答ステータス (rcode)</dt><dd><code>${expected}</code>`));
-        assert.doesNotMatch(html, /OPT疑似セクションとして破損|BADSIG|WARNING SECTION/);
+        assert.doesNotMatch(html, /OPT 疑似セクションとしては破損|BADSIG|WARNING SECTION/);
         if (extendedRcode === 22) assert.doesNotMatch(html, /BADTRUNC/);
     }
 });
@@ -291,7 +298,8 @@ test('RFC 7871/7873/8914 の不正な EDNS データは raw 表示し警告す�
         });
         assert.ok(html.includes(`(${code}): ${hex}</code>`));
         assert.ok(html.includes(`malformed ${name} OPTION-DATA`), `${name}: ${hex}`);
-        assert.match(html, /WARNING SECTION/);
+        assert.match(sectionHtml(html, 'opt'), /OPT 疑似セクションとしては破損/);
+        assert.doesNotMatch(html, /WARNING SECTION/);
         assert.ok(!html.includes(`<strong>${name}</strong>`));
     }
 });
@@ -310,7 +318,7 @@ test('RFC 7871/7873 の有効な境界値と IPv6 ECS を表示する', () => {
         assert.match(html, /<strong>Cookie<\/strong>/);
         assert.match(html, /sourcePrefix: 0, scopePrefix: 0, address: ::/);
         assert.match(html, /sourcePrefix: 57, scopePrefix: 64, address: 2001:db8:0:80::/);
-        assert.doesNotMatch(html, /WARNING SECTION|malformed/);
+        assert.doesNotMatch(html, /OPT 疑似セクションとしては破損|malformed/);
     }
 });
 
@@ -330,7 +338,7 @@ test('RFC 8914/7830 の EDE と任意の Padding データを表示する', () =
     assert.match(html, /35 \(<a[^>]+>Blocked by Upstream DNS Server<\/a>\): \(&lt;blocked&gt;\)/);
     assert.match(html, /65000 \(Unknown Error\)/);
     assert.match(html, /Padding<\/strong><code>length: 2 bytes/);
-    assert.doesNotMatch(html, /WARNING SECTION|BADTRUNC|<blocked>/);
+    assert.doesNotMatch(html, /OPT 疑似セクションとしては破損|BADTRUNC|<blocked>/);
 });
 
 test('OPT の生データ検査は UDP/DoH と TCP/DoT のフレーミングを区別する', () => {
@@ -350,7 +358,7 @@ test('OPT の生データ検査は UDP/DoH と TCP/DoT のフレーミングを�
                 '8.8.8.8', '8.8.8.8', 'example.com', 'A', 100,
                 false, false, sendTcp, false, sendHttps, '', true, false, '1232', false, '', false, 255, 'A', received, 'IN', sendDot);
             if (malformed) assert.match(html, /OPTION-LENGTH.*RDATA の残りの長さ.*超過/);
-            else assert.doesNotMatch(html, /WARNING SECTION|破損/);
+            else assert.doesNotMatch(html, /破損/);
         }
     }
 });
@@ -752,7 +760,7 @@ test('OPT疑似セクションが一般的に破損している場合を表示�
     assert.match(html, /OPT 疑似セクションとしては破損しています: <code>OPTION コードが不正です<\/code>/);
 });
 
-test('WARNING SECTIONを最後に出して、構造は解釈できるが異常な応答を示す', () => {
+test('OPT の異常は OPT PSEUDOSECTION に表示する', () => {
     const raw = dnsPacket.encode({
         type: 'response',
         id: 100,
@@ -772,9 +780,8 @@ test('WARNING SECTIONを最後に出して、構造は解釈できるが異常�
     const html = makeHtmlFromDns(dnsPacket.decode(raw), raw.length, 'http://localhost:3000', '/api/query', '8.8.8.8', '8.8.8.8', 'rdata-opt-truncated.anomaly.test.ldns.jp', 'A', 100,
     true, false, false, false, false, '', true, false, '1232', false, '', false, 255, 'A', raw);
 
-    assert.match(html, /WARNING SECTION/);
-    assert.match(html, /OPTION-LENGTH.*RDATA の残りの長さ.*超過/);
-    assert.ok(html.lastIndexOf('WARNING SECTION') > html.lastIndexOf('OPT PSEUDOSECTION'));
+    assert.match(sectionHtml(html, 'opt'), /OPTION-LENGTH.*RDATA の残りの長さ.*超過/);
+    assert.doesNotMatch(html, /WARNING SECTION/);
 });
 
 test('ヘッダーで宣言された RR を全部読んだ後に余剰バイトが残る場合を警告する', () => {
@@ -790,6 +797,11 @@ test('ヘッダーで宣言された RR を全部読んだ後に余剰バイト�
     const html = analyzeDnsPacketError(raw);
 
     assert.match(html, /未消費データ|残っています|extra bytes/i);
+    const rendered = makeHtmlFromDns(dnsPacket.decode(validPacket), raw.length, 'http://localhost:3000', '/api/query',
+        '8.8.8.8', '8.8.8.8', 'example.com', 'A', 100,
+        false, false, false, false, false, '', false, false, '1232', false, '', false, 255, 'A', raw);
+    assert.match(rendered, /未消費データ|残っています|extra bytes/i);
+    assert.doesNotMatch(rendered, /WARNING SECTION/);
 });
 
 test('応答内のMQTYPE-Queryと予約TYPEを検出する', () => {
@@ -1452,8 +1464,9 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
     });
 
     const rootSoa = response('agatsuma-lions.jp', 'SOA', { authorities: [soa('.')] });
-    assert.match(rootSoa, /WARNING SECTION/);
-    assert.match(rootSoa, /AUTHORITY SECTION に祖先 <code>\.<\/code> の SOA/);
+    assert.match(sectionHtml(rootSoa, 'authority'), /AUTHORITY SECTION に祖先 <code>\.<\/code> の SOA/);
+    assert.doesNotMatch(sectionHtml(rootSoa, 'answer'), /AUTHORITY SECTION に祖先/);
+    assert.doesNotMatch(rootSoa, /WARNING SECTION/);
     assert.match(rootSoa, /ゾーン頂点でない場合は正常/);
     assert.match(rootSoa, /ネガティブキャッシュ有効期間/);
 
@@ -1477,7 +1490,7 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
     assert.match(response('example.com', 'A', { flags: 3, answers: aliases, authorities: [soa('bad.org')] }),
         /<code>bad\.org<\/code> はCNAME を辿った最終名の祖先ではありません/);
     assert.doesNotMatch(response('example.com', 'A', { flags: 3, answers: aliases, authorities: [soa('OTHER.NET.')] }),
-        /WARNING SECTION/);
+        /否定応答の SOA として不審です|NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前/);
     assert.match(response('example.com', 'A', {
         flags: 3,
         answers: [{ name: 'example.com', type: 'CNAME', ttl: 60, data: 'other.net' }],
@@ -1486,7 +1499,7 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
     assert.match(response('example.com', 'A', { answers: aliases, authorities: [soa('bad.org')] }),
         /<code>bad\.org<\/code> はCNAME を辿った最終名の祖先ではありません/);
     assert.doesNotMatch(response('example.com', 'A', { answers: aliases, authorities: [soa('other.net')] }),
-        /WARNING SECTION/);
+        /否定応答の SOA として不審です|NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前/);
     assert.match(response('example.com', 'SOA', { answers: aliases, authorities: [soa('missing.other.net')] }),
         /CNAME を辿った最終名と同じ名前 <code>missing\.other\.net<\/code> の SOA が ANSWER ではなく AUTHORITY/);
     assert.match(response('example.com', 'A', {
@@ -1554,11 +1567,40 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
             authorities: [soa('other.net')]
         })
     ]) {
-        assert.doesNotMatch(html, /WARNING SECTION/);
+        assert.doesNotMatch(html, /否定応答の SOA 名を比較できません|否定応答の SOA として不審です|NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前|SOA 問い合わせに対して|SOA 問い合わせに SOA の回答がなく|ADDITIONAL SECTION に SOA レコード/);
     }
 
     // 比較するのは最終的な対象ドメイン名ではなく、実際に送られた質問名。
-    assert.doesNotMatch(response('com', 'A', { authorities: [soa('COM')] }), /WARNING SECTION/);
+    assert.doesNotMatch(response('com', 'A', { authorities: [soa('COM')] }), /否定応答の SOA として不審です/);
+
+    const multipleWarnings = response('example.com', 'A', {
+        flags: 3,
+        answers: [{ name: 'example.com', type: 'CNAME', ttl: 60, data: 'example.com' }],
+        authorities: [soa('example.com')],
+        additionals: [soa('example.com'), { type: 'OPT', name: '.', options: [{ code: 10, data: Buffer.alloc(7) }] }]
+    });
+    assert.match(sectionHtml(multipleWarnings, 'answer'), /CNAME が循環しているため/);
+    assert.doesNotMatch(sectionHtml(multipleWarnings, 'authority'), /CNAME が循環しているため|ADDITIONAL SECTION に SOA/);
+    assert.match(sectionHtml(multipleWarnings, 'additional'), /ADDITIONAL SECTION に SOA レコード/);
+    assert.match(sectionHtml(multipleWarnings, 'opt'), /OPT 疑似セクションとしては破損/);
+    assert.doesNotMatch(multipleWarnings, /WARNING SECTION/);
+
+    const authorityAndAdditional = response('example.com', 'A', {
+        authorities: [soa('bad.org')],
+        additionals: [soa('example.com')]
+    });
+    assert.match(sectionHtml(authorityAndAdditional, 'authority'), /否定応答の SOA として不審です/);
+    assert.doesNotMatch(sectionHtml(authorityAndAdditional, 'answer'), /否定応答の SOA として不審です/);
+    assert.match(sectionHtml(authorityAndAdditional, 'additional'), /ADDITIONAL SECTION に SOA レコード/);
+    assert.doesNotMatch(sectionHtml(authorityAndAdditional, 'authority'), /ADDITIONAL SECTION に SOA レコード/);
+
+    const dnameWarning = response('www.example.com', 'A', {
+        flags: 3,
+        answers: [{ name: 'example.com', type: 'DNAME', ttl: 60, data: 'other.net' }],
+        authorities: [soa('other.net')]
+    });
+    assert.match(sectionHtml(dnameWarning, 'answer'), /DNAME の転送先を特定できないため/);
+    assert.doesNotMatch(sectionHtml(dnameWarning, 'authority'), /DNAME の転送先を特定できないため/);
 });
 
 test('全セクションの SOA mname リンクはルートから A レコードを新たに探索する', () => {
@@ -1872,7 +1914,7 @@ test('RRSIG の typeCovered に含まれる UNKNOWN RR type を既知タイプ�
     }
 });
 
-test('rdata-opt-truncated の生パケットで OPTION-LENGTH 超過による WARNING SECTION の表示を検証する', () => {
+test('rdata-opt-truncated の生パケットで OPTION-LENGTH 超過を OPT PSEUDOSECTION に表示する', () => {
     const rawMsg = Buffer.from('04d2840000010000000000011372646174612d6f70742d7472756e636174656407616e6f6d616c790474657374046c646e73026a7000000100010000291000000000000008000a001031323334', 'hex');
     const decoded = dnsPacket.decode(rawMsg);
     const html = makeHtmlFromDns(
@@ -1882,8 +1924,8 @@ test('rdata-opt-truncated の生パケットで OPTION-LENGTH 超過による WA
         '', false, '255', 'A', rawMsg
     );
 
-    assert.match(html, /WARNING SECTION/);
-    assert.match(html, /OPT 疑似セクションとしては破損しています/);
+    assert.match(sectionHtml(html, 'opt'), /OPT 疑似セクションとしては破損しています/);
+    assert.doesNotMatch(html, /WARNING SECTION/);
     assert.match(html, /OPTION-LENGTH \(16 バイト\) が RDATA の残りの長さ \(4 バイト\) を超過しています/);
 });
 
