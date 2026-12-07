@@ -1480,6 +1480,29 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
         /WARNING SECTION/);
     assert.match(response('example.com', 'A', {
         flags: 3,
+        answers: [{ name: 'example.com', type: 'CNAME', ttl: 60, data: 'other.net' }],
+        authorities: [soa('OTHER.NET')]
+    }), /NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前 <code>OTHER\.NET<\/code> はCNAME を辿った最終名と同じ/);
+    assert.match(response('example.com', 'A', { answers: aliases, authorities: [soa('bad.org')] }),
+        /<code>bad\.org<\/code> はCNAME を辿った最終名の祖先ではありません/);
+    assert.doesNotMatch(response('example.com', 'A', { answers: aliases, authorities: [soa('other.net')] }),
+        /WARNING SECTION/);
+    assert.match(response('example.com', 'SOA', { answers: aliases, authorities: [soa('missing.other.net')] }),
+        /CNAME を辿った最終名と同じ名前 <code>missing\.other\.net<\/code> の SOA が ANSWER ではなく AUTHORITY/);
+    assert.match(response('example.com', 'A', {
+        answers: [...aliases, { name: 'unrelated.org', type: 'A', ttl: 60, data: '192.0.2.1' }],
+        authorities: [soa('bad.org')]
+    }), /CNAME を辿った最終名の祖先ではありません/);
+    assert.match(response('example.com', 'A', {
+        answers: [...aliases, { name: 'missing.other.net', type: 'A', class: 'CH', ttl: 60, data: '192.0.2.1' }],
+        authorities: [soa('bad.org')]
+    }), /CNAME を辿った最終名の祖先ではありません/);
+    assert.match(response('example.com', 'A', {
+        answers: [{ name: 'example.com', type: 'CNAME', ttl: 60, data: 'example.com' }],
+        authorities: [soa('example.com')]
+    }), /CNAME が循環しているため/);
+    assert.match(response('example.com', 'A', {
+        flags: 3,
         answers: [{ name: 'example.com', type: 'CNAME', ttl: 60, data: 'example.com' }],
         authorities: [soa('example.com')]
     }), /CNAME が循環しているため/);
@@ -1508,9 +1531,15 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
         response('example.com', 'SOA', { flags: dnsPacket.TRUNCATED_RESPONSE, authorities: [soa('.')] }),
         response('example.com', 'A', {
             flags: 3,
-            answers: [{ name: 'example.com', type: 'CNAME', ttl: 60, data: 'other.net' }],
+            answers: [{ name: 'example.com', type: 'CNAME', ttl: 60, data: 'missing.other.net' }],
             authorities: [soa('other.net')]
         }),
+        response('example.com', 'A', {
+            answers: [...aliases, { name: 'missing.other.net', type: 'A', ttl: 60, data: '192.0.2.1' }],
+            authorities: [soa('bad.org')]
+        }),
+        response('example.com', 'CNAME', { answers: aliases, authorities: [soa('bad.org')] }),
+        response('example.com', 'ANY', { answers: aliases, authorities: [soa('bad.org')] }),
         response('example.com', 'A', {
             flags: 3,
             answers: [{ name: 'unrelated.com', type: 'CNAME', ttl: 60, data: 'other.net' }],
