@@ -254,18 +254,18 @@ const getNegativeCacheHtml = (response) => {
 };
 
 const getSoaWarningHtml = (response) => {
+    const warnings = { answer: '', authority: '', additional: '' };
     const questions = response.questions || [];
     if (response.type !== 'response' || getOpcodeName(response) !== 'QUERY' ||
         questions.length !== 1 || (response.flags & dnsPacket.TRUNCATED_RESPONSE)) {
-        return '';
+        return warnings;
     }
 
     const question = questions[0];
-    if (['AXFR', 'IXFR'].includes(question.type)) return '';
+    if (['AXFR', 'IXFR'].includes(question.type)) return warnings;
 
-    let warnings = '';
     if ((response.additionals || []).some(record => record.type === 'SOA')) {
-        warnings += '<p>ADDITIONAL SECTION に SOA レコードがあります。通常の応答では一般的ではありません。</p>';
+        warnings.additional += '<p>ADDITIONAL SECTION に SOA レコードがあります。通常の応答では一般的ではありません。</p>';
     }
 
     const rcode = getResponseRcode(response);
@@ -281,7 +281,8 @@ const getSoaWarningHtml = (response) => {
     const visited = new Set();
     while (true) {
         if (visited.has(targetName)) {
-            return warnings + '<p>CNAME が循環しているため、否定応答の SOA 名を比較できません。</p>';
+            warnings.answer += '<p>CNAME が循環しているため、否定応答の SOA 名を比較できません。</p>';
+            return warnings;
         }
         visited.add(targetName);
         if (rcode === 'NOERROR' && answers.some(record =>
@@ -296,7 +297,8 @@ const getSoaWarningHtml = (response) => {
                 (question.class === 'ANY' || (record.class || 'IN') === (question.class || 'IN')))
             .map(record => normalizeDnsName(record.data)));
         if (targets.size > 1) {
-            return warnings + '<p>CNAME の転送先が複数あるため、否定応答の SOA 名を比較できません。</p>';
+            warnings.answer += '<p>CNAME の転送先が複数あるため、否定応答の SOA 名を比較できません。</p>';
+            return warnings;
         }
         if (targets.size === 0) break;
         targetName = targets.values().next().value;
@@ -308,7 +310,8 @@ const getSoaWarningHtml = (response) => {
         const owner = normalizeDnsName(record.name);
         return targetName !== owner && (owner === '' || targetName.endsWith(`.${owner}`));
     })) {
-        return warnings + '<p>DNAME の転送先を特定できないため、否定応答の SOA 名を比較できません。</p>';
+        warnings.answer += '<p>DNAME の転送先を特定できないため、否定応答の SOA 名を比較できません。</p>';
+        return warnings;
     }
 
     for (const soa of authoritySoas) {
@@ -316,15 +319,17 @@ const getSoaWarningHtml = (response) => {
         const displayedName = escapeHtml(soa.name);
         const nameDescription = followedCname ? 'CNAME を辿った最終名' : '問い合わせ名';
         if (zone && targetName !== zone && !targetName.endsWith(`.${zone}`)) {
-            warnings += `<p>AUTHORITY SECTION の SOA の名前 <code>${displayedName}</code> は${nameDescription}の祖先ではありません。否定応答の SOA として不審です。</p>`;
+            warnings.authority += `<p>AUTHORITY SECTION の SOA の名前 <code>${displayedName}</code> は${nameDescription}の祖先ではありません。否定応答の SOA として不審です。</p>`;
         } else if (rcode === 'NXDOMAIN' && targetName === zone) {
-            warnings += `<p>NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前 <code>${displayedName}</code> は${nameDescription}と同じです。SOA はその名前が存在することを示しています。</p>`;
+            warnings.authority += `<p>NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前 <code>${displayedName}</code> は${nameDescription}と同じです。SOA はその名前が存在することを示しています。</p>`;
         } else if (rcode === 'NOERROR' && question.type === 'SOA') {
             if (targetName === zone) {
-                warnings += `<p>SOA 問い合わせに対して、${nameDescription}と同じ名前 <code>${displayedName}</code> の SOA が ANSWER ではなく AUTHORITY SECTION にあります。</p>`;
+                warnings.authority += `<p>SOA 問い合わせに対して、${nameDescription}と同じ名前 <code>${displayedName}</code> の SOA が ANSWER ではなく AUTHORITY SECTION にあります。</p>`;
             } else {
-                warnings += `<p>SOA 問い合わせに SOA の回答がなく、AUTHORITY SECTION に祖先 <code>${displayedName}</code> の SOA があります。${nameDescription}がゾーン頂点でない場合は正常ですが、意図したゾーンの SOA か確認してください。</p>`;
+                warnings.authority += `<p>SOA 問い合わせに SOA の回答がなく、AUTHORITY SECTION に祖先 <code>${displayedName}</code> の SOA があります。${nameDescription}がゾーン頂点でない場合は正常ですが、意図したゾーンの SOA か確認してください。</p>`;
             }
+        } else if (zone === '' && targetName !== '') {
+            warnings.authority += `<p>否定応答の AUTHORITY SECTION にルート <code>.</code> の SOA があります。ルートゾーンによる否定応答では正常ですが、意図したゾーンの SOA か確認してください。</p>`;
         }
     }
     return warnings;
@@ -805,13 +810,6 @@ const decodeResourceRecord = (type, msg, formatSoaMname = escapeHtml) => {
     return escapeHtml(displayData);
 }
 
-const buildWarningSectionHtml = (warningHtml) => {
-    if (!warningHtml || !String(warningHtml).trim()) {
-        return '';
-    }
-    return `<p><strong>WARNING SECTION</strong></p><div class="section-notice" style="border-left: 4px solid #ff8c00; padding-left: 10px; color: #8a4b00;">${warningHtml}</div>`;
-};
-
 const wrapSectionNoticeHtml = (noticeHtml) => {
     if (!noticeHtml || !String(noticeHtml).trim()) {
         return '';
@@ -825,6 +823,10 @@ const makeHtmlFromDns = (response, bytesRead, origin, pathname, dnsServer, dnsSe
     let questionName = '';
     let questionType = '';
     let questionClass = '';
+    const soaWarnings = getSoaWarningHtml(response);
+    const tcpFramed = (sendTcp || sendDot) && !sendHttps;
+    const optWarning = getOptPseudoSectionStatusHtml(response, rawBuf && tcpFramed ? rawBuf.subarray(2) : rawBuf);
+    let hasOptPseudoSection = false;
     const addQueryLinkToDisplayData = (...args) => addLinkToDisplayData(...args, queryClass, sendDot, '', ixfrSerial);
     const addQueryActionLinkToDisplayData = (...args) => addLinkToDisplayData(...args, queryClass, sendDot, 'notice-action', ixfrSerial);
     const formatSoaMname = (mname) => addLinkToDisplayData(origin, pathname, 'a.root-servers.net', mname, 'A', false, checkingDisabled,
@@ -1072,8 +1074,8 @@ const makeHtmlFromDns = (response, bytesRead, origin, pathname, dnsServer, dnsSe
         });
         html += '</tbody></table></div>';
     }
-    if (answerNoticeHtml) {
-        html += wrapSectionNoticeHtml(answerNoticeHtml);
+    if (answerNoticeHtml || soaWarnings.answer) {
+        html += wrapSectionNoticeHtml(answerNoticeHtml + soaWarnings.answer);
     }
 
     // AUTHORITY が返ってきた場合
@@ -1105,6 +1107,7 @@ const makeHtmlFromDns = (response, bytesRead, origin, pathname, dnsServer, dnsSe
     } else {
         html += wrapSectionNoticeHtml('<p style="color: #E65C00; margin: 0;">権威サーバーの情報は見つかりませんでした。</p>');
     }
+    html += wrapSectionNoticeHtml(soaWarnings.authority);
 
     // ADDITIONAL が返ってきた場合
     const additionalRecordCount = response.additionals.filter((record) => record.type !== 'OPT').length;
@@ -1299,28 +1302,27 @@ const makeHtmlFromDns = (response, bytesRead, origin, pathname, dnsServer, dnsSe
         if (additionalRecordCount > 0) {
             html += '</tbody></table></div>';
         }
+        html += wrapSectionNoticeHtml(soaWarnings.additional);
         if (optPseudoItems.length > 0) {
             if (response.additionals.length === 1) {
                 html += wrapSectionNoticeHtml('<p style="color: #E65C00; margin: 0;">追加の情報は見つかりませんでしたがオプション情報が見つかりました。</p>');
             }
             html += `<h4 class="dns-section-title dns-section-opt">OPT PSEUDOSECTION <span class="section-count">${optPseudoItems.length} 項目</span></h4>`;
+            hasOptPseudoSection = true;
             html += `<ul class="opt-pseudo-list">${optPseudoItems.join('')}</ul>`;
             if (optError.length > 0) {
                 html += wrapSectionNoticeHtml(optError);
             }
+            html += wrapSectionNoticeHtml(optWarning);
         }
     } else {
         html += wrapSectionNoticeHtml('<p style="color: #E65C00; margin: 0;">追加の情報は見つかりませんでした。</p>');
     }
 
-    const tcpFramed = (sendTcp || sendDot) && !sendHttps;
-    const warningHtml = getSoaWarningHtml(response) + getOptPseudoSectionStatusHtml(response, rawBuf && tcpFramed ? rawBuf.subarray(2) : rawBuf);
-    if (warningHtml) {
-        html += buildWarningSectionHtml(warningHtml);
-    }
+    if (!hasOptPseudoSection) html += wrapSectionNoticeHtml(optWarning);
     const packetWarning = rawBuf ? analyzeDnsPacketError(rawBuf, null, tcpFramed) : '';
     if (packetWarning) {
-        html += buildWarningSectionHtml(packetWarning);
+        html += wrapSectionNoticeHtml(packetWarning);
     }
 
     html += '</div>';
