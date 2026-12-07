@@ -1470,6 +1470,21 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
     assert.match(rootSoa, /ゾーン頂点でない場合は正常/);
     assert.match(rootSoa, /ネガティブキャッシュ有効期間/);
 
+    for (const [name, type, fields] of [
+        ['agatsuma-lions.jp', 'CNAME', {}],
+        ['com', 'A', {}],
+        ['missing.example', 'A', { flags: 3 }],
+        ['example.com', 'A', {
+            flags: 3,
+            answers: [{ name: 'example.com', type: 'CNAME', ttl: 60, data: 'missing.other' }]
+        }]
+    ]) {
+        const html = response(name, type, { ...fields, authorities: [soa('.')] });
+        assert.match(sectionHtml(html, 'authority'), /ルート <code>\.<\/code> の SOA/);
+        assert.match(sectionHtml(html, 'authority'), /ルートゾーンによる否定応答では正常/);
+        assert.doesNotMatch(sectionHtml(html, 'answer'), /ルート <code>\.<\/code> の SOA/);
+    }
+
     assert.match(response('example.com', 'SOA', { authorities: [soa('EXAMPLE.COM')] }),
         /同じ名前 <code>EXAMPLE\.COM<\/code> の SOA が ANSWER ではなく AUTHORITY/);
     assert.match(response('example.com', 'A', { authorities: [soa('badexample.com')] }),
@@ -1538,7 +1553,11 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
         response('.', 'SOA', { answers: [soa('.')] }),
         response('www.example.com', 'A', { authorities: [soa('example.com')] }),
         response('example.com', 'A', { authorities: [soa('EXAMPLE.COM')] }),
-        response('com', 'A', { authorities: [soa('.')] }),
+        response('.', 'A', { authorities: [soa('.')] }),
+        response('example.com', 'A', {
+            answers: [{ name: 'example.com', type: 'A', ttl: 60, data: '192.0.2.1' }],
+            authorities: [soa('.')]
+        }),
         response('example.com', 'AXFR', { answers: [soa('example.com')], additionals: [soa('example.com')] }),
         response('example.com', 'IXFR', { additionals: [soa('example.com')] }),
         response('example.com', 'SOA', { flags: dnsPacket.TRUNCATED_RESPONSE, authorities: [soa('.')] }),
@@ -1567,7 +1586,7 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
             authorities: [soa('other.net')]
         })
     ]) {
-        assert.doesNotMatch(html, /否定応答の SOA 名を比較できません|否定応答の SOA として不審です|NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前|SOA 問い合わせに対して|SOA 問い合わせに SOA の回答がなく|ADDITIONAL SECTION に SOA レコード/);
+        assert.doesNotMatch(html, /否定応答の SOA 名を比較できません|否定応答の SOA として不審です|NXDOMAIN ですが、AUTHORITY SECTION の SOA の名前|SOA 問い合わせに対して|SOA 問い合わせに SOA の回答がなく|ADDITIONAL SECTION に SOA レコード|ルート <code>\.<\/code> の SOA/);
     }
 
     // 比較するのは最終的な対象ドメイン名ではなく、実際に送られた質問名。

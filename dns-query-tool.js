@@ -328,6 +328,8 @@ const getSoaWarningHtml = (response) => {
             } else {
                 warnings.authority += `<p>SOA 問い合わせに SOA の回答がなく、AUTHORITY SECTION に祖先 <code>${displayedName}</code> の SOA があります。${nameDescription}がゾーン頂点でない場合は正常ですが、意図したゾーンの SOA か確認してください。</p>`;
             }
+        } else if (zone === '' && targetName !== '') {
+            warnings.authority += `<p>否定応答の AUTHORITY SECTION にルート <code>.</code> の SOA があります。ルートゾーンによる否定応答では正常ですが、意図したゾーンの SOA か確認してください。</p>`;
         }
     }
     return warnings;
