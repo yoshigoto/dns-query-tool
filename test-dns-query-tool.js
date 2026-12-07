@@ -1439,6 +1439,54 @@ test('RFC 2308 ネガティブキャッシュ (Negative Caching) の TTL 算出�
     assert.match(html, /ネガティブキャッシュ有効期間 \(TTL\) は <code>60秒<\/code>/);
 });
 
+test('SOA の配置と否定応答の名前を文脈に応じて警告する', () => {
+    const soa = (name) => ({
+        name, type: 'SOA', ttl: 300,
+        data: { mname: 'ns.example.com', rname: 'admin.example.com', serial: 1,
+            refresh: 3600, retry: 1800, expire: 604800, minimum: 86400 }
+    });
+    const response = (name, type, fields = {}) => renderWireResponse({
+        flags: dnsPacket.AUTHORITATIVE_ANSWER,
+        questions: [{ name, type }],
+        ...fields
+    });
+
+    const rootSoa = response('agatsuma-lions.jp', 'SOA', { authorities: [soa('.')] });
+    assert.match(rootSoa, /WARNING SECTION/);
+    assert.match(rootSoa, /AUTHORITY SECTION に祖先 <code>\.<\/code> の SOA/);
+    assert.match(rootSoa, /ゾーン頂点でない場合は正常/);
+    assert.match(rootSoa, /ネガティブキャッシュ有効期間/);
+
+    assert.match(response('example.com', 'SOA', { authorities: [soa('EXAMPLE.COM')] }),
+        /同じ名前 <code>EXAMPLE\.COM<\/code> の SOA が ANSWER ではなく AUTHORITY/);
+    assert.match(response('example.com', 'A', { authorities: [soa('badexample.com')] }),
+        /問い合わせ名の祖先ではありません/);
+    assert.match(response('example.com', 'A', { flags: 3, authorities: [soa('<bad>.com')] }),
+        /<code>&lt;bad&gt;\.com<\/code> は問い合わせ名の祖先ではありません/);
+    assert.match(response('example.com', 'A', { additionals: [soa('example.com')] }),
+        /ADDITIONAL SECTION に SOA レコード/);
+
+    for (const html of [
+        response('example.com', 'SOA', { answers: [soa('example.com')] }),
+        response('.', 'SOA', { answers: [soa('.')] }),
+        response('www.example.com', 'A', { authorities: [soa('example.com')] }),
+        response('com', 'A', { authorities: [soa('.')] }),
+        response('example.com', 'AXFR', { answers: [soa('example.com')], additionals: [soa('example.com')] }),
+        response('example.com', 'IXFR', { additionals: [soa('example.com')] }),
+        response('example.com', 'SOA', { flags: dnsPacket.TRUNCATED_RESPONSE, authorities: [soa('.')] }),
+        response('example.com', 'A', {
+            flags: 3,
+            answers: [{ name: 'example.com', type: 'CNAME', ttl: 60, data: 'other.net' }],
+            authorities: [soa('other.net')]
+        })
+    ]) {
+        assert.doesNotMatch(html, /WARNING SECTION/);
+    }
+
+    // 比較するのは最終的な対象ドメイン名ではなく、実際に送られた質問名。
+    assert.doesNotMatch(response('com', 'A', { authorities: [soa('COM')] }), /WARNING SECTION/);
+});
+
 test('全セクションの SOA mname リンクはルートから A レコードを新たに探索する', () => {
     const sections = ['answers', 'authorities', 'additionals'];
     for (const options of [

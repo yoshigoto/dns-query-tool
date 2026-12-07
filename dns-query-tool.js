@@ -253,6 +253,43 @@ const getNegativeCacheHtml = (response) => {
     return '';
 };
 
+const getSoaWarningHtml = (response) => {
+    const questions = response.questions || [];
+    if (response.type !== 'response' || getOpcodeName(response) !== 'QUERY' ||
+        questions.length !== 1 || (response.flags & dnsPacket.TRUNCATED_RESPONSE)) {
+        return '';
+    }
+
+    const question = questions[0];
+    if (['AXFR', 'IXFR'].includes(question.type)) return '';
+
+    let warnings = '';
+    if ((response.additionals || []).some(record => record.type === 'SOA')) {
+        warnings += '<p>ADDITIONAL SECTION に SOA レコードがあります。通常の応答では一般的ではありません。</p>';
+    }
+
+    const rcode = getResponseRcode(response);
+    if (!['NOERROR', 'NXDOMAIN'].includes(rcode) || (response.answers || []).length > 0) {
+        return warnings;
+    }
+
+    const qname = normalizeDnsName(question.name);
+    for (const soa of (response.authorities || []).filter(record => record.type === 'SOA')) {
+        const zone = normalizeDnsName(soa.name);
+        const displayedName = escapeHtml(soa.name);
+        if (zone && qname !== zone && !qname.endsWith(`.${zone}`)) {
+            warnings += `<p>AUTHORITY SECTION の SOA の名前 <code>${displayedName}</code> は問い合わせ名の祖先ではありません。否定応答の SOA として不審です。</p>`;
+        } else if (rcode === 'NOERROR' && question.type === 'SOA') {
+            if (qname === zone) {
+                warnings += `<p>SOA 問い合わせに対して、同じ名前 <code>${displayedName}</code> の SOA が ANSWER ではなく AUTHORITY SECTION にあります。</p>`;
+            } else {
+                warnings += `<p>SOA 問い合わせに回答がなく、AUTHORITY SECTION に祖先 <code>${displayedName}</code> の SOA があります。問い合わせ名がゾーン頂点でない場合は正常ですが、意図したゾーンの SOA か確認してください。</p>`;
+            }
+        }
+    }
+    return warnings;
+};
+
 // RFC 8914 および後続の IANA 登録に基づく INFO-CODE
 const EDE_ERRORS = {
     0: 'Other Error',
@@ -1237,7 +1274,7 @@ const makeHtmlFromDns = (response, bytesRead, origin, pathname, dnsServer, dnsSe
     }
 
     const tcpFramed = (sendTcp || sendDot) && !sendHttps;
-    const warningHtml = getOptPseudoSectionStatusHtml(response, rawBuf && tcpFramed ? rawBuf.subarray(2) : rawBuf);
+    const warningHtml = getSoaWarningHtml(response) + getOptPseudoSectionStatusHtml(response, rawBuf && tcpFramed ? rawBuf.subarray(2) : rawBuf);
     if (warningHtml) {
         html += buildWarningSectionHtml(warningHtml);
     }
