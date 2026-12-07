@@ -1468,7 +1468,7 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
     assert.doesNotMatch(sectionHtml(rootSoa, 'answer'), /AUTHORITY SECTION に祖先/);
     assert.doesNotMatch(rootSoa, /WARNING SECTION/);
     assert.match(sectionHtml(rootSoa, 'authority'), /この SOA は問い合わせ名 <code>agatsuma-lions\.jp<\/code> ではなく、その祖先のゾーンを示しています/);
-    assert.match(sectionHtml(rootSoa, 'authority'), /独立したゾーンの頂点として設定している場合は、期待する SOA が返っていないため、委任設定と権威サーバーを確認/);
+    assert.match(sectionHtml(rootSoa, 'authority'), /そのゾーンの頂点である場合は、期待する SOA が返っていないため、権威サーバーを確認/);
     assert.match(rootSoa, /ネガティブキャッシュ有効期間/);
 
     for (const [name, type, fields] of [
