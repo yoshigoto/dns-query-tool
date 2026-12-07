@@ -1481,7 +1481,8 @@ test('SOA の配置と否定応答の名前を文脈に応じて警告する', (
     ]) {
         const html = response(name, type, { ...fields, authorities: [soa('.')] });
         assert.match(sectionHtml(html, 'authority'), /ルート <code>\.<\/code> の SOA/);
-        assert.match(sectionHtml(html, 'authority'), /ルートゾーンによる否定応答では正常/);
+        assert.match(sectionHtml(html, 'authority'), /否定応答の SOA は否定対象名を管轄するゾーンを示します/);
+        assert.match(sectionHtml(html, 'authority'), /ルートがその名前を管轄しているか確認してください/);
         assert.doesNotMatch(sectionHtml(html, 'answer'), /ルート <code>\.<\/code> の SOA/);
     }
 
