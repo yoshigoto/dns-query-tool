@@ -73,7 +73,14 @@
         if (updateHistory) history.pushState(null, '', query ? `?${query}` : applicationUrl.pathname);
         try {
             const response = await fetch(`${apiUrl}?${query}`);
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            if (!response.ok) {
+                const message = response.status === 429
+                    ? 'リクエストが多すぎます。しばらく待ってから再度お試しください。'
+                    : response.status === 503
+                        ? 'サーバーが混み合っています。しばらく待ってから再度お試しください。'
+                        : `HTTP ${response.status}`;
+                throw new Error(message);
+            }
             results.innerHTML = await response.text();
         } catch (error) {
             const errorBox = document.createElement('div');

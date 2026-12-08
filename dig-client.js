@@ -62,10 +62,17 @@
         results.textContent = 'DNS クエリーを送信しています...';
         try {
             const response = await fetch(`${apiUrl}?${parsed.params}`, { signal: request.signal });
+            // The API returns its validation errors as HTML, including HTTP 400 responses.
+            if (!response.ok && response.status !== 400) {
+                const message = response.status === 429
+                    ? 'リクエストが多すぎます。しばらく待ってから再度お試しください。'
+                    : response.status === 503
+                        ? 'サーバーが混み合っています。しばらく待ってから再度お試しください。'
+                        : `HTTP ${response.status}`;
+                throw new Error(message);
+            }
             const html = await response.text();
             if (request.signal.aborted) return;
-            // The API returns its validation errors as HTML, including HTTP 400 responses.
-            if (!response.ok && response.status !== 400) throw new Error(`HTTP ${response.status}`);
             results.innerHTML = html;
             for (const link of results.querySelectorAll('a[data-dns-query-link]')) {
                 link.href = `${applicationUrl}?${new URL(link.href).searchParams}`;
