@@ -1841,7 +1841,7 @@ test('DNSSEC アルゴリズムと DS ダイジェストに IANA 名・推奨状
     });
 
     assert.match(html, /algorithm: 10 \(RSA\/SHA-512; IANA DNSSEC algorithm registry, informational only: signing=NOT RECOMMENDED, validation=RECOMMENDED, implement signing=NOT RECOMMENDED, implement validation=MUST\)/);
-    assert.match(html, /algorithm: 5 \(RSA\/SHA-1; IANA DNSSEC algorithm registry, informational only: signing=NOT RECOMMENDED, validation=RECOMMENDED/);
+    assert.match(html, /algorithm: 5 \(RSA\/SHA-1; IANA DNSSEC algorithm registry, informational only: signing=MUST NOT, validation=RECOMMENDED, implement signing=NOT RECOMMENDED, implement validation=MUST\)/);
     assert.match(html, /digestType: 1 \(SHA-1; IANA DS digest registry, informational only: delegation=MUST NOT, validation=RECOMMENDED, implement delegation=MUST NOT, implement validation=MUST\)/);
     assert.equal((html.match(/algorithm: 10 \(/g) || []).length, 2);
 
@@ -1856,13 +1856,14 @@ test('DNSSEC アルゴリズムと DS ダイジェストに IANA 名・推奨状
 
     const addedRegistryHtml = renderWireResponse({
         answers: [
-            ...[18, 19, 252, 253, 254].map(algorithm => ({
+            ...[7, 18, 19, 252, 253, 254].map(algorithm => ({
                 name: 'example.com', type: 'DNSKEY', ttl: 300,
                 data: { flags: 256, algorithm, key: Buffer.from([1, 2, 3]) }
             })),
             { name: 'example.com', type: 'DS', ttl: 300, data: { keyTag: 1, algorithm: 13, digestType: 6, digest: Buffer.from([0xaa]) } }
         ]
     });
+    assert.match(addedRegistryHtml, /algorithm: 7 \(RSA\/SHA-1-NSEC3-SHA1; IANA DNSSEC algorithm registry, informational only: signing=MUST NOT, validation=RECOMMENDED, implement signing=NOT RECOMMENDED, implement validation=MUST\)/);
     assert.match(addedRegistryHtml, /algorithm: 18 \(ML-DSA-44; IANA DNSSEC algorithm registry, informational only:/);
     assert.match(addedRegistryHtml, /algorithm: 19 \(MTL-ML-DSA-44; IANA DNSSEC algorithm registry, informational only:/);
     assert.match(addedRegistryHtml, /algorithm: 252 \(INDIRECT; IANA DNSSEC algorithm registry; no signing or validation recommendations registered\)/);
