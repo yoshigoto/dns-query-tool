@@ -1801,8 +1801,8 @@ test('SPF, NSEC3PARAM, CDS, CDNSKEY の生 RDATA をデコード表示する', (
 
     assert.match(html, /<span class="rr-type rr-type-answer">SPF<\/span>.*?strings: abcde/s);
     assert.match(html, /<span class="rr-type rr-type-answer">NSEC3PARAM<\/span>.*?algorithm: 1, flags: 0, iterations: 2, salt: aabb/s);
-    assert.match(html, /<span class="rr-type rr-type-answer">CDS<\/span>.*?keyTag: 4660, algorithm: 8, digestType: 2, digest: dead/s);
-    assert.match(html, /<span class="rr-type rr-type-answer">CDNSKEY<\/span>.*?flags: 256, protocol: 3, algorithm: 13, key: AQID/s);
+    assert.match(html, /<span class="rr-type rr-type-answer">CDS<\/span>.*?keyTag: 4660, algorithm: 8 \(RSA\/SHA-256; IANA DNSSEC algorithm registry, informational only: signing=RECOMMENDED, validation=RECOMMENDED, implement signing=MUST, implement validation=MUST\), digestType: 2 \(SHA-256; IANA DS digest registry, informational only: delegation=RECOMMENDED, validation=RECOMMENDED, implement delegation=MUST, implement validation=MUST\), digest: dead/s);
+    assert.match(html, /<span class="rr-type rr-type-answer">CDNSKEY<\/span>.*?flags: 256, protocol: 3, algorithm: 13 \(ECDSA P-256 with SHA-256; IANA DNSSEC algorithm registry, informational only: signing=RECOMMENDED, validation=RECOMMENDED, implement signing=MUST, implement validation=MUST\), key: AQID/s);
 });
 
 test('DNSKEY の Key Tag を flags より前に表示する', () => {
@@ -1820,8 +1820,65 @@ test('DNSKEY の Key Tag を flags より前に表示する', () => {
     }, 20, 'http://localhost:3000', '/api/query', '8.8.8.8', '8.8.8.8', 'example.com', 'DNSKEY', 100,
     false, false, false, false, false, '', '1232', false, '', false, 255, 'A');
 
-    assert.match(html, /keyTag: 2063, flags: 256, protocol: 3, algorithm: 13, key: AQID/);
-    assert.match(html, /keyTag: 1029, flags: 256, protocol: 3, algorithm: 1, key: AQMBAgMEBQY=/);
+    assert.match(html, /keyTag: 2063, flags: 256, protocol: 3, algorithm: 13 \(ECDSA P-256 with SHA-256; IANA DNSSEC algorithm registry, informational only:/);
+    assert.match(html, /keyTag: 1029, flags: 256, protocol: 3, algorithm: 1 \(RSA\/MD5; IANA DNSSEC algorithm registry, informational only:/);
+});
+
+test('DNSSEC アルゴリズムと DS ダイジェストに IANA 名・推奨状況を併記し、未知の番号は保つ', () => {
+    const html = renderWireResponse({
+        answers: [
+            { name: 'example.com', type: 'DNSKEY', ttl: 300, data: { flags: 256, algorithm: 10, key: Buffer.from([1, 2, 3]) } },
+            { name: 'example.com', type: 'DS', ttl: 300, data: { keyTag: 1, algorithm: 5, digestType: 1, digest: Buffer.from([0xaa]) } },
+            {
+                name: 'example.com', type: 'RRSIG', ttl: 300,
+                data: {
+                    typeCovered: 'A', algorithm: 10, labels: 2, originalTTL: 300,
+                    expiration: 2000000000, inception: 1900000000, keyTag: 1,
+                    signersName: 'example.com', signature: Buffer.from([1, 2, 3])
+                }
+            }
+        ]
+    });
+
+    assert.match(html, /algorithm: 10 \(RSA\/SHA-512; IANA DNSSEC algorithm registry, informational only: signing=NOT RECOMMENDED, validation=RECOMMENDED, implement signing=NOT RECOMMENDED, implement validation=MUST\)/);
+    assert.match(html, /algorithm: 5 \(RSA\/SHA-1; IANA DNSSEC algorithm registry, informational only: signing=MUST NOT, validation=RECOMMENDED, implement signing=NOT RECOMMENDED, implement validation=MUST\)/);
+    assert.match(html, /digestType: 1 \(SHA-1; IANA DS digest registry, informational only: delegation=MUST NOT, validation=RECOMMENDED, implement delegation=MUST NOT, implement validation=MUST\)/);
+    assert.equal((html.match(/algorithm: 10 \(/g) || []).length, 2);
+
+    const deprecatedHtml = renderWireResponse({
+        answers: [
+            { name: 'example.com', type: 'DNSKEY', ttl: 300, data: { flags: 256, algorithm: 12, key: Buffer.from([1, 2, 3]) } },
+            { name: 'example.com', type: 'DS', ttl: 300, data: { keyTag: 1, algorithm: 13, digestType: 3, digest: Buffer.from([0xaa]) } }
+        ]
+    });
+    assert.match(deprecatedHtml, /algorithm: 12 \(GOST R 34\.10-2001 \(deprecated\); IANA DNSSEC algorithm registry, informational only: signing=MUST NOT, validation=MUST NOT, implement signing=MUST NOT, implement validation=MUST NOT\)/);
+    assert.match(deprecatedHtml, /digestType: 3 \(GOST R 34\.11-94 \(deprecated\); IANA DS digest registry, informational only: delegation=MUST NOT, validation=MUST NOT, implement delegation=MUST NOT, implement validation=MUST NOT\)/);
+
+    const addedRegistryHtml = renderWireResponse({
+        answers: [
+            ...[7, 18, 19, 252, 253, 254].map(algorithm => ({
+                name: 'example.com', type: 'DNSKEY', ttl: 300,
+                data: { flags: 256, algorithm, key: Buffer.from([1, 2, 3]) }
+            })),
+            { name: 'example.com', type: 'DS', ttl: 300, data: { keyTag: 1, algorithm: 13, digestType: 6, digest: Buffer.from([0xaa]) } }
+        ]
+    });
+    assert.match(addedRegistryHtml, /algorithm: 7 \(RSA\/SHA-1-NSEC3-SHA1; IANA DNSSEC algorithm registry, informational only: signing=MUST NOT, validation=RECOMMENDED, implement signing=NOT RECOMMENDED, implement validation=MUST\)/);
+    assert.match(addedRegistryHtml, /algorithm: 18 \(ML-DSA-44; IANA DNSSEC algorithm registry, informational only:/);
+    assert.match(addedRegistryHtml, /algorithm: 19 \(MTL-ML-DSA-44; IANA DNSSEC algorithm registry, informational only:/);
+    assert.match(addedRegistryHtml, /algorithm: 252 \(INDIRECT; IANA DNSSEC algorithm registry; no signing or validation recommendations registered\)/);
+    assert.match(addedRegistryHtml, /algorithm: 253 \(PRIVATEDNS; IANA DNSSEC algorithm registry, informational only:/);
+    assert.match(addedRegistryHtml, /algorithm: 254 \(PRIVATEOID; IANA DNSSEC algorithm registry, informational only:/);
+    assert.match(addedRegistryHtml, /digestType: 6 \(SM3; IANA DS digest registry, informational only: delegation=MAY, validation=MAY, implement delegation=MAY, implement validation=MAY\)/);
+
+    const unknownHtml = renderWireResponse({
+        answers: [
+            { name: 'example.com', type: 'DNSKEY', ttl: 300, data: { flags: 256, algorithm: 250, key: Buffer.from([1, 2, 3]) } },
+            { name: 'example.com', type: 'DS', ttl: 300, data: { keyTag: 1, algorithm: 250, digestType: 250, digest: Buffer.from([0xaa]) } }
+        ]
+    });
+    assert.match(unknownHtml, /algorithm: 250, key:/);
+    assert.match(unknownHtml, /algorithm: 250, digestType: 250, digest:/);
 });
 
 test('SVCB の不正な SvcParam 長を malformed として表示する', () => {

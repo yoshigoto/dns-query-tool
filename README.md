@@ -16,10 +16,13 @@ https://www.on-link.jp/dns-query-tool/
 - QNAME minimisationを使った段階的な問い合わせ（委任を辿る操作は手動）
 - MQTYPE-Query（RFC 10029）の送信と応答表示
 - 各種リソースレコード、応答セクション、フラグ、応答コード（RCODE）、Extended DNS Errorの表示
+- DNSSECレコードのアルゴリズム名とIANAの署名・検証推奨状況の表示
 - 応答中のドメイン名やIPアドレスから次のクエリーを実行
 - クエリー設定をURLおよびブラウザー履歴に保存
 
 応答内容の解析・表示を行いますが、DNSSEC署名の検証やSVCB／HTTPSレコードに基づく接続先の選択は行いません。解析できないレコードデータは `malformed` と表示する場合があります。
+
+DNSKEY、CDNSKEY、DS、CDS、RRSIGでは、既知のアルゴリズム番号に名前とIANAレジストリ上の署名・検証用途および実装推奨状況を併記します。画面上の推奨状況はIANAレジストリ由来の参考情報であり、このツールによる対応可否やDNSSEC検証結果を示すものではありません。表示値は[IANA DNS Security Algorithm Numbers](https://www.iana.org/assignments/dns-sec-alg-numbers/)（2026-12-03更新）と[IANA DS Digest Algorithms](https://www.iana.org/assignments/ds-rr-types/)（2026-01-13更新）のスナップショットで、オンライン更新やDNSSEC検証は行いません。番号は常に併記し、未知の番号もそのまま表示します。
 
 ## 使い方
 

@@ -8,6 +8,7 @@ const tls = require('tls');
 const dnsPacket = require('dns-packet');	// https://github.com/mafintosh/dns-packet
 const dnsTypes = require('dns-packet/types');
 const dnsClasses = require('dns-packet/classes');
+const { formatDnssecAlgorithm, formatDnssecDigest } = require('./dnssec-algorithm-registry');
 
 const DNSSEC_OK = dnsPacket.DNSSEC_OK || 0x8000; // RFC 3225 DNSSEC OK flag
 const COMPACT_ANSWERS_OK = dnsPacket.COMPACT_ANSWERS_OK || 0x4000; // RFC 9824 Compact Answers OK flag
@@ -529,12 +530,12 @@ const decodeResourceRecord = (type, msg, formatSoaMname = escapeHtml) => {
         if (!Buffer.isBuffer(msg) || msg.length < 4) {
             return escapeHtml('malformed CDS RDATA');
         }
-        displayData = `keyTag: ${msg.readUInt16BE(0)}, algorithm: ${msg[2]}, digestType: ${msg[3]}, digest: ${msg.subarray(4).toString('hex').toLowerCase()}`;
+        displayData = `keyTag: ${msg.readUInt16BE(0)}, algorithm: ${formatDnssecAlgorithm(msg[2])}, digestType: ${formatDnssecDigest(msg[3])}, digest: ${msg.subarray(4).toString('hex').toLowerCase()}`;
     } else if (type === 'CDNSKEY') {
         if (!Buffer.isBuffer(msg) || msg.length < 4) {
             return escapeHtml('malformed CDNSKEY RDATA');
         }
-        displayData = `flags: ${msg.readUInt16BE(0)}, protocol: ${msg[2]}, algorithm: ${msg[3]}, key: ${msg.subarray(4).toString('base64')}`;
+        displayData = `flags: ${msg.readUInt16BE(0)}, protocol: ${msg[2]}, algorithm: ${formatDnssecAlgorithm(msg[3])}, key: ${msg.subarray(4).toString('base64')}`;
     } else if (type === 'CAA') {
         if (!hasFields(msg, ['flags', 'tag', 'value'])) {
             return malformed('CAA');
@@ -577,12 +578,12 @@ const decodeResourceRecord = (type, msg, formatSoaMname = escapeHtml) => {
             accumulator += accumulator >>> 16;
             keyTag = accumulator & 0xffff;
         }
-        displayData = `keyTag: ${keyTag}, flags: ${msg.flags}, protocol: 3, algorithm: ${msg.algorithm}, key: ${msg.key.toString('base64')}`;
+        displayData = `keyTag: ${keyTag}, flags: ${msg.flags}, protocol: 3, algorithm: ${formatDnssecAlgorithm(msg.algorithm)}, key: ${msg.key.toString('base64')}`;
     } else if (type === 'DS') {
         if (!hasFields(msg, ['keyTag', 'algorithm', 'digestType', 'digest']) || !Buffer.isBuffer(msg.digest)) {
             return malformed('DS');
         }
-        displayData = `keyTag: ${msg.keyTag}, algorithm: ${msg.algorithm}, digestType: ${msg.digestType}, digest: ${msg.digest.toString('hex').toLowerCase()}`;
+        displayData = `keyTag: ${msg.keyTag}, algorithm: ${formatDnssecAlgorithm(msg.algorithm)}, digestType: ${formatDnssecDigest(msg.digestType)}, digest: ${msg.digest.toString('hex').toLowerCase()}`;
     } else if (type === 'NSEC') {
         if (!hasFields(msg, ['nextDomain', 'rrtypes']) || !Array.isArray(msg.rrtypes)) {
             return malformed('NSEC');
@@ -608,7 +609,7 @@ const decodeResourceRecord = (type, msg, formatSoaMname = escapeHtml) => {
             return malformed('RRSIG');
         }
         const typeCovered = replaceUnknownRrTypeToKnown(msg.typeCovered);
-        displayData = `typeCovered: ${typeCovered}, algorithm: ${msg.algorithm}, labels: ${msg.labels}, originalTTL: ${msg.originalTTL}, expiration: ${expiration.toISOString()}, `;
+        displayData = `typeCovered: ${typeCovered}, algorithm: ${formatDnssecAlgorithm(msg.algorithm)}, labels: ${msg.labels}, originalTTL: ${msg.originalTTL}, expiration: ${expiration.toISOString()}, `;
         displayData += `inception: ${inception.toISOString()}, keyTag: ${msg.keyTag}, signersName: ${msg.signersName}, signature: ${msg.signature.toString('base64')}`;
     } else if (type === 'SOA') {
         if (!hasFields(msg, ['mname', 'rname', 'serial', 'refresh', 'retry', 'expire', 'minimum'])) {
